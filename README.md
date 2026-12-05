@@ -12,7 +12,10 @@ A Persian-first Telegram music-bot control panel with group queues, favorites, m
 - 👑 Owner-only dashboard and usage statistics
 - 🛡 Basic per-user/per-chat anti-flood limiter
 - 💎 Subscription menu with five displayed plans
-- 💬 Selected-plan handoff to the configured Telegram support account
+- 💬 Purchase requests stored in SQLite and sent to the configured support account
+- 🧾 Owner-only pending-order review with approve/reject commands
+- ⏳ Manual subscription activation and expiry timestamps after owner approval
+- 🔎 User command to check current subscription status
 - 🧹 Input validation and HTML escaping for user-supplied titles
 - 📱 Persian messages with rich Telegram HTML formatting and colorful emoji layouts
 
@@ -23,7 +26,7 @@ A Persian-first Telegram music-bot control panel with group queues, favorites, m
 - Two months: 140,000 toman
 - One month: 70,000 toman
 
-Orders are currently finalized manually with Telegram support. No payment gateway, automatic payment verification, subscription activation, or expiry enforcement is implemented yet.
+Orders are stored in SQLite and sent to the support account. The owner reviews payment manually, then uses /approve_order ORDER_ID or /reject_order ORDER_ID. Approval activates a subscription and extends any still-active subscription. Users can check it with /my_subscription. There is no payment gateway or automatic payment verification; expiry is displayed but the bot does not yet restrict music commands when a subscription expires.
 
 ## ⚠️ Honest playback status
 This repository currently implements the **music request and moderation control plane**. It does **not** yet stream audio into Telegram group voice chats. A real voice-chat player requires a compatible MTProto/call-streaming engine, Telegram API ID and API hash, a properly secured client session, and host support for the required media stack. Do not treat queue registration as audio playback.
@@ -36,6 +39,9 @@ Telegram Bot API messages do not support arbitrary font colors; the interface us
 - Configure `BOT_TOKEN` in the host's secret/environment panel.
 - `OWNER_IDS` defaults to `8551698739`.
 - `SUPPORT_USERNAME` defaults to `fyckiyr`.
+- `SUPPORT_CHAT_ID` defaults to `8551698739`; the support account must open the bot once so it can receive order notifications.
+- Owner commands: `/orders`, `/approve_order ID`, `/reject_order ID`.
+- User command: `/my_subscription`.
 - Optional: `DATABASE_PATH=data/matin_music.sqlite3`, `MAX_QUEUE=100`.
 - Startup command: `python main.py`
 
