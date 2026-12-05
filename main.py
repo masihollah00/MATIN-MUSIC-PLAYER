@@ -10,7 +10,7 @@ from aiogram.client.default import DefaultBotProperties
 
 from config import settings
 from database import Database
-from keyboards import home_keyboard, owner_keyboard
+from keyboards import home_keyboard, owner_keyboard, pricing_keyboard, selected_plan_keyboard
 from security import RateLimiter
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
@@ -71,10 +71,39 @@ async def start(message: Message):
         "🎵 مدیریت درخواست‌های موسیقی گروه\n"
         "📚 صف اختصاصی و ذخیره‌سازی پایدار\n"
         "🛡 کنترل دسترسی و محافظت ضداسپم\n\n"
-        "برای شروع، یکی از دکمه‌های زیر را انتخاب کنید.\n\n"
+        "💎 برای مشاهده تعرفه‌ها، بخش خرید اشتراک را باز کنید.\n"\n        "برای شروع، یکی از دکمه‌های زیر را انتخاب کنید.\n\n"
         "⚠️ <i>استریم زنده ویس‌چت هنوز به موتور پخش متصل نشده است.</i>",
         reply_markup=home_keyboard(),
     )
+
+
+SUBSCRIPTION_PLANS = {
+    "year": ("یک‌ساله", "۱۲ ماه", "۸۴۰٬۰۰۰ تومان"),
+    "six": ("شش‌ماهه", "۶ ماه", "۴۲۰٬۰۰۰ تومان"),
+    "three": ("سه‌ماهه", "۳ ماه", "۲۱۰٬۰۰۰ تومان"),
+    "two": ("دوماهه", "۲ ماه", "۱۴۰٬۰۰۰ تومان"),
+    "one": ("یک‌ماهه", "۱ ماه", "۷۰٬۰۰۰ تومان"),
+}
+
+
+async def show_pricing(message: Message):
+    await message.answer(
+        "╭━━ 💎 <b>پلن‌های اشتراک MATIN</b> ━━╮\\n"
+        "🏆 یک‌ساله: <b>۸۴۰٬۰۰۰ تومان</b>\\n"
+        "💠 شش‌ماهه: <b>۴۲۰٬۰۰۰ تومان</b>\\n"
+        "🥇 سه‌ماهه: <b>۲۱۰٬۰۰۰ تومان</b>\\n"
+        "🎵 دوماهه: <b>۱۴۰٬۰۰۰ تومان</b>\\n"
+        "✨ یک‌ماهه: <b>۷۰٬۰۰۰ تومان</b>\\n"
+        "╰━━━━━━━━━━━━━━━━━━━━╯\\n"
+        f"💬 پشتیبانی خرید: @{escape(settings.support_username)}\\n"
+        "پلن را انتخاب کنید؛ ثبت و تأیید سفارش توسط پشتیبانی انجام می‌شود.",
+        reply_markup=pricing_keyboard(),
+    )
+
+
+@dp.message(Command("buy", "plans", "subscription"))
+async def buy_cmd(message: Message):
+    await show_pricing(message)
 
 
 @dp.message(Command("help"))
@@ -225,6 +254,41 @@ async def owner_cmd(message: Message):
         "╰━━━━━━━━━━━━━━━━━━━━╯",
         reply_markup=owner_keyboard(),
     )
+
+
+@dp.callback_query(F.data == "buy_menu")
+async def cb_buy_menu(call: CallbackQuery):
+    await call.message.answer(
+        "💎 <b>مرکز خرید اشتراک MATIN</b>\\nیکی از پلن‌ها را انتخاب کنید:",
+        reply_markup=pricing_keyboard(),
+    )
+    await call.answer()
+
+
+@dp.callback_query(F.data.startswith("plan:"))
+async def cb_select_plan(call: CallbackQuery):
+    plan_key = call.data.split(":", 1)[1]
+    plan = SUBSCRIPTION_PLANS.get(plan_key)
+    if not plan:
+        return await call.answer("پلن نامعتبر است.", show_alert=True)
+    name, duration, price = plan
+    await call.message.answer(
+        "╭━━ 💎 <b>درخواست خرید اشتراک</b> ━━╮\\n"
+        f"🎫 پلن: <b>{name}</b>\\n"
+        f"⏳ مدت: <b>{duration}</b>\\n"
+        f"💰 مبلغ: <b>{price}</b>\\n"
+        "╰━━━━━━━━━━━━━━━━━━━━╯\\n"
+        f"💬 برای هماهنگی پرداخت و فعال‌سازی با @{escape(settings.support_username)} پیام بدهید.\\n"
+        "⚠️ پرداخت و فعال‌سازی فعلاً دستی است؛ این پیام به‌معنی ثبت پرداخت نیست.",
+        reply_markup=selected_plan_keyboard(),
+    )
+    await call.answer("پلن انتخاب شد.")
+
+
+@dp.callback_query(F.data == "home")
+async def cb_home(call: CallbackQuery):
+    await call.message.answer("🎧 <b>منوی اصلی MATIN</b>", reply_markup=home_keyboard())
+    await call.answer()
 
 
 @dp.callback_query(F.data == "help")
