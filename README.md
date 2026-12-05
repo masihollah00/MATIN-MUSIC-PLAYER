@@ -56,3 +56,11 @@ Telegram Bot API messages do not support arbitrary font colors; the interface us
 - Startup command: `python main.py`
 
 Never commit bot tokens, Telegram API hashes, or user session strings.
+
+
+## Live group voice chat
+- Configure `VOICE_API_ID`, `VOICE_API_HASH`, and `VOICE_SESSION_STRING` as private host environment variables. Never commit or share the session string.
+- Install dependencies from `requirements.txt` on a Linux host with compatible PyTgCalls wheels.
+- A group admin must start the Telegram voice chat. Then reply to a search result or an audio/voice file with `پخش` to stream it into that group's active call.
+- Use `توقف`, `مکث`, and `ادامه` in the group to control playback.
+- The regular Bot API token alone cannot join a group call; the MTProto session is a separate required component.
