@@ -18,6 +18,7 @@ class Settings:
     max_track_title: int = 250
     support_username: str = os.getenv("SUPPORT_USERNAME", "fyckiyr").strip().lstrip("@")
     support_chat_id: int = int(os.getenv("SUPPORT_CHAT_ID", "8551698739"))
+    jamendo_client_id: str = os.getenv("JAMENDO_CLIENT_ID", "").strip()
 
     def __post_init__(self):
         if self.owner_ids is None:
