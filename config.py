@@ -19,6 +19,9 @@ class Settings:
     support_username: str = os.getenv("SUPPORT_USERNAME", "fyckiyr").strip().lstrip("@")
     support_chat_id: int = int(os.getenv("SUPPORT_CHAT_ID", "8551698739"))
     jamendo_client_id: str = os.getenv("JAMENDO_CLIENT_ID", "").strip()
+    voice_api_id: int = int(os.getenv("VOICE_API_ID", "0"))
+    voice_api_hash: str = os.getenv("VOICE_API_HASH", "").strip()
+    voice_session_string: str = os.getenv("VOICE_SESSION_STRING", "").strip()
 
     def __post_init__(self):
         if self.owner_ids is None:
