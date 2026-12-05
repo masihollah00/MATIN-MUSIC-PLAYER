@@ -183,11 +183,6 @@ async def play_cmd(message: Message):
     await search_and_present(message, (message.text or "").partition(" ")[2])
 
 
-@dp.message(F.text.regexp(r"^پخش\s+.+"))
-async def natural_play_cmd(message: Message):
-    await search_and_present(message, (message.text or "").strip()[4:])
-
-
 @dp.message(F.reply_to_message, F.text.regexp(r"^(پخش|بعدی)(\s+\d+)?$"))
 async def reply_play_cmd(message: Message):
     key = (message.chat.id, message.reply_to_message.message_id)
@@ -223,6 +218,13 @@ async def reply_play_cmd(message: Message):
     except Exception:
         log.exception("Could not send audio track %s", track.get("id"))
         await message.reply("⚠️ تلگرام نتوانست فایل صوتی را دریافت کند؛ نتیجه دیگری را امتحان کنید.")
+
+
+
+
+@dp.message(F.text.regexp(r"^پخش\s+.+"))
+async def natural_play_cmd(message: Message):
+    await search_and_present(message, (message.text or "").strip()[4:])
 
 
 @dp.message(Command("queue"))
