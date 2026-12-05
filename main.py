@@ -1,5 +1,7 @@
 import asyncio
 import logging
+import os
+import tempfile
 from html import escape
 
 from aiogram import Bot, Dispatcher, F
@@ -13,6 +15,7 @@ from database import Database
 from keyboards import home_keyboard, owner_keyboard, pricing_keyboard, selected_plan_keyboard
 from security import RateLimiter
 from music_provider import JamendoProvider
+from voice_player import VoicePlayer
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
 log = logging.getLogger("matin")
@@ -25,6 +28,7 @@ db = Database(settings.database_path)
 limiter = RateLimiter(limit=7, window=10, burst=2)
 music_provider = JamendoProvider(settings.jamendo_client_id) if settings.jamendo_client_id else None
 pending_music: dict[tuple[int, int], dict] = {}
+voice_player = VoicePlayer(settings.voice_api_id, settings.voice_api_hash, settings.voice_session_string)
 
 
 def is_owner(user_id: int) -> bool:
@@ -116,7 +120,9 @@ async def help_cmd(message: Message):
         "╭━━ 🎼 <b>راهنمای MATIN</b> ━━╮\n\n"
         "🎵 <b>دستورات موسیقی</b>\n"
         "▫️ /play نام آهنگ یا «پخش نام آهنگ» — جست‌وجوی موسیقی\n"
-        "▫️ ریپلای به نتایج با «پخش» یا «پخش ۲» — ارسال فایل صوتی\n"
+        "▫️ ریپلای به نتایج با «پخش» یا «پخش ۲» — پخش در ویس‌چت\n"
+        "▫️ ریپلای به فایل صوتی با «پخش» — پخش در ویس‌چت\n"
+        "▫️ توقف / مکث / ادامه — کنترل پخش زنده\n"
         "▫️ /queue — مشاهده صف گروه\n"
         "▫️ /remove شناسه — حذف درخواست\n"
         "▫️ /favorite نام آهنگ — ذخیره علاقه‌مندی\n"
@@ -187,39 +193,95 @@ async def play_cmd(message: Message):
 async def reply_play_cmd(message: Message):
     key = (message.chat.id, message.reply_to_message.message_id)
     pending = pending_music.get(key)
-    if not pending:
-        return
-    if pending["user_id"] and message.from_user and pending["user_id"] != message.from_user.id:
-        return await message.reply("🔒 این نتایج برای درخواست‌دهنده اصلی است.")
     parts = (message.text or "").strip().split()
-    if parts[0] == "بعدی":
-        index = 1
-    elif len(parts) > 1 and parts[1].isdigit():
-        index = int(parts[1]) - 1
-    else:
-        index = 0
-    tracks = pending["tracks"]
-    if index < 0 or index >= len(tracks):
-        return await message.reply("⚠️ شماره نتیجه معتبر نیست.")
-    track = tracks[index]
-    try:
-        await bot.send_audio(
-            chat_id=message.chat.id,
-            audio=track["audio"],
-            title=track["title"],
-            performer=track["artist"],
-            caption=(
-                f"🎧 <b>{escape(track['title'])}</b> — {escape(track['artist'])}\n"
-                f"📜 مجوز: {escape(track['license'])}\n"
-                f"🔗 <a href=\"{escape(track['url'])}\">صفحه اثر در Jamendo</a>"
-            ),
-            reply_to_message_id=message.message_id,
+
+    if pending:
+        if pending["user_id"] and message.from_user and pending["user_id"] != message.from_user.id:
+            return await message.reply("🔒 این نتایج برای درخواست‌دهنده اصلی است.")
+        if parts[0] == "بعدی":
+            index = 1
+        elif len(parts) > 1 and parts[1].isdigit():
+            index = int(parts[1]) - 1
+        else:
+            index = 0
+        tracks = pending["tracks"]
+        if index < 0 or index >= len(tracks):
+            return await message.reply("⚠️ شماره نتیجه معتبر نیست.")
+        track = tracks[index]
+        try:
+            await voice_player.play(message.chat.id, track["audio"])
+            await message.reply(
+                "🎶 <b>پخش زنده آغاز شد</b>\n"
+                f"🎵 {escape(track['title'])}\n"
+                f"🎤 {escape(track['artist'])}\n"
+                "🔊 خروجی: ویس‌چت همین گروه"
+            )
+        except Exception as exc:
+            log.exception("Voice playback failed")
+            await message.reply(
+                "⚠️ پخش ویس‌چت انجام نشد. ویس‌چت گروه باید فعال باشد و تنظیمات موتور تماس کامل شده باشند.\n"
+                f"<code>{escape(str(exc)[:220])}</code>"
+            )
+        return
+
+    source_message = message.reply_to_message
+    media = source_message.audio or source_message.voice
+    if not media and source_message.document:
+        mime = (source_message.document.mime_type or "").lower()
+        if mime.startswith("audio/"):
+            media = source_message.document
+    if not media:
+        return await message.reply("برای پخش، به یک فایل صوتی یا پیام نتایج آهنگ ریپلای کنید.")
+
+    if not voice_player.enabled:
+        return await message.reply(
+            "🔌 موتور ویس‌چت هنوز تنظیم نشده است. متغیرهای VOICE_API_ID، "
+            "VOICE_API_HASH و VOICE_SESSION_STRING باید در Environment هاست قرار بگیرند."
         )
-    except Exception:
-        log.exception("Could not send audio track %s", track.get("id"))
-        await message.reply("⚠️ تلگرام نتوانست فایل صوتی را دریافت کند؛ نتیجه دیگری را امتحان کنید.")
+
+    suffix = ".ogg" if source_message.voice else (os.path.splitext(getattr(media, "file_name", "") or "")[1] or ".audio")
+    fd, local_path = tempfile.mkstemp(prefix="matin_voice_", suffix=suffix)
+    os.close(fd)
+    try:
+        telegram_file = await bot.get_file(media.file_id)
+        await bot.download_file(telegram_file.file_path, destination=local_path)
+        voice_player.active_files[message.chat.id] = local_path
+        await voice_player.play(message.chat.id, local_path)
+        title = getattr(media, "title", None) or getattr(media, "file_name", None) or "فایل صوتی ارسال‌شده"
+        await message.reply(
+            "🎧 <b>فایل شما انتخاب شد</b>\n"
+            f"🎵 {escape(title)}\n"
+            "🔊 پخش در ویس‌چت همین گروه آغاز شد."
+        )
+    except Exception as exc:
+        try:
+            os.unlink(local_path)
+        except OSError:
+            pass
+        log.exception("Reply audio voice playback failed")
+        await message.reply(
+            "⚠️ دریافت فایل انجام شد اما پخش ویس‌چت انجام نشد. ویس‌چت باید فعال باشد و نشست MTProto معتبر باشد.\n"
+            f"<code>{escape(str(exc)[:220])}</code>"
+        )
 
 
+@dp.message(F.text.regexp(r"^(توقف|استپ|ادامه|ازسرگیری|مکث)$"))
+async def voice_control_cmd(message: Message):
+    if not is_group(message):
+        return await message.answer("🎧 کنترل ویس‌چت را داخل گروه اجرا کنید.")
+    command = (message.text or "").strip()
+    try:
+        if command in {"توقف", "استپ"}:
+            await voice_player.stop(message.chat.id)
+            return await message.reply("⏹ پخش متوقف شد و ربات از ویس‌چت خارج شد.")
+        if command == "مکث":
+            await voice_player.pause(message.chat.id)
+            return await message.reply("⏸ پخش مکث شد.")
+        await voice_player.resume(message.chat.id)
+        await message.reply("▶️ پخش از ادامه مسیر از سر گرفته شد.")
+    except Exception as exc:
+        log.exception("Voice control failed")
+        await message.reply(f"⚠️ کنترل پخش انجام نشد: <code>{escape(str(exc)[:220])}</code>")
 
 
 @dp.message(F.text.regexp(r"^پخش\s+.+"))
@@ -544,6 +606,11 @@ async def cb_security(call: CallbackQuery):
 
 async def main():
     await db.init()
+    if voice_player.enabled:
+        try:
+            await voice_player.start()
+        except Exception:
+            log.exception('Voice chat engine failed to start')
     me = await bot.get_me()
     log.info("MATIN started as @%s", me.username)
     await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
