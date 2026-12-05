@@ -1,177 +1,218 @@
 import asyncio
 import logging
-import os
-from pathlib import Path
+from html import escape
 
-import aiosqlite
 from aiogram import Bot, Dispatcher, F
+from aiogram.enums import ChatType
 from aiogram.filters import Command, CommandStart
-from aiogram.types import Message
-from dotenv import load_dotenv
+from aiogram.types import Message, CallbackQuery
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
 
-load_dotenv()
+from config import settings
+from database import Database
+from keyboards import home_keyboard, owner_keyboard
 
-BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
-DATABASE_PATH = os.getenv("DATABASE_PATH", "matin_music.sqlite3").strip()
-OWNER_IDS = {
-    int(value.strip())
-    for value in os.getenv("OWNER_IDS", "8551698739").split(",")
-    if value.strip().isdigit()
-}
+logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
+log = logging.getLogger("matin")
+if not settings.bot_token:
+    raise RuntimeError("BOT_TOKEN را در Environment هاست تنظیم کنید.")
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
-)
-log = logging.getLogger("matin-music-player")
-
-bot = Bot(token=BOT_TOKEN) if BOT_TOKEN else None
+bot = Bot(settings.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 dp = Dispatcher()
+db = Database(settings.database_path)
 
 
-async def init_database() -> None:
-    Path(DATABASE_PATH).parent.mkdir(parents=True, exist_ok=True) if Path(DATABASE_PATH).parent != Path(".") else None
-    async with aiosqlite.connect(DATABASE_PATH) as db:
-        await db.execute("""
-            CREATE TABLE IF NOT EXISTS tracks (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                chat_id INTEGER NOT NULL,
-                requested_by INTEGER NOT NULL,
-                title TEXT NOT NULL,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
-        await db.commit()
+def owner(user_id: int) -> bool:
+    return user_id in settings.owner_ids
 
 
-async def add_track(chat_id: int, user_id: int, title: str) -> int:
-    async with aiosqlite.connect(DATABASE_PATH) as db:
-        cursor = await db.execute(
-            "INSERT INTO tracks (chat_id, requested_by, title) VALUES (?, ?, ?)",
-            (chat_id, user_id, title[:300]),
-        )
-        await db.commit()
-        return int(cursor.lastrowid)
+async def group_admin(message: Message) -> bool:
+    if message.chat.type == ChatType.PRIVATE:
+        return False
+    if message.from_user and owner(message.from_user.id):
+        return True
+    try:
+        member = await bot.get_chat_member(message.chat.id, message.from_user.id)
+        return member.status in {"administrator", "creator"}
+    except Exception:
+        return False
 
 
-async def get_queue(chat_id: int, limit: int = 20):
-    async with aiosqlite.connect(DATABASE_PATH) as db:
-        cursor = await db.execute(
-            "SELECT id, requested_by, title, created_at FROM tracks WHERE chat_id=? ORDER BY id LIMIT ?",
-            (chat_id, limit),
-        )
-        return await cursor.fetchall()
-
-
-async def clear_queue(chat_id: int) -> int:
-    async with aiosqlite.connect(DATABASE_PATH) as db:
-        cursor = await db.execute("DELETE FROM tracks WHERE chat_id=?", (chat_id,))
-        await db.commit()
-        return cursor.rowcount
-
-
-def is_owner(user_id: int) -> bool:
-    return user_id in OWNER_IDS
+def group_only(message: Message) -> bool:
+    return message.chat.type in {ChatType.GROUP, ChatType.SUPERGROUP}
 
 
 @dp.message(CommandStart())
 async def start(message: Message):
     await message.answer(
-        "🎵 به MATIN MUSIC PLAYER خوش آمدید!\n\n"
-        "برای افزودن درخواست: /play نام آهنگ\n"
-        "نمایش صف: /queue\n"
-        "راهنما: /help\n\n"
-        "توجه: موتور پخش صوت در ویس‌چت هنوز به این نسخه متصل نشده است."
+        "<b>🎧 MATIN MUSIC PLAYER</b>\n"
+        "موتور مدیریت موسیقی و صف درخواست‌های گروه\n\n"
+        "برای دیدن امکانات /help را بزنید.\n"
+        "<i>توجه: موتور پخش زنده ویس‌چت هنوز به پروژه متصل نشده است.</i>",
+        reply_markup=home_keyboard()
     )
 
 
 @dp.message(Command("help"))
-async def help_command(message: Message):
+async def help_cmd(message: Message):
     await message.answer(
-        "🎧 راهنمای MATIN MUSIC PLAYER\n"
+        "<b>🎼 دستورات MATIN</b>\n"
         "/play نام آهنگ — افزودن درخواست به صف\n"
-        "/queue — مشاهده صف همین گفتگو\n"
-        "/clearqueue — پاک‌کردن صف (فقط مدیر ربات)\n"
-        "/status — وضعیت سرویس"
+        "/queue — نمایش صف\n"
+        "/remove شناسه — حذف درخواست از صف (مدیر گروه)\n"
+        "/clearqueue — پاک‌کردن صف (مدیر گروه)\n"
+        "/favorite نام آهنگ — ذخیره علاقه‌مندی شخصی\n"
+        "/favorites — نمایش علاقه‌مندی‌ها\n"
+        "/status — وضعیت ربات\n"
+        "/owner — پنل مالک"
     )
 
 
 @dp.message(Command("play"))
-async def play_command(message: Message):
+async def play_cmd(message: Message):
+    if not group_only(message):
+        await message.answer("این دستور را داخل گروه اجرا کنید.")
+        return
+    if not await db.is_enabled(message.chat.id):
+        await message.answer("مدیریت موسیقی برای این گروه موقتاً غیرفعال است.")
+        return
     title = (message.text or "").partition(" ")[2].strip()
     if not title:
-        await message.answer("نام آهنگ را بعد از دستور بنویس. مثال: /play نام آهنگ")
+        await message.answer("نام آهنگ را بنویسید. نمونه: /play نام آهنگ")
         return
-    if message.chat.type == "private":
-        await message.answer("برای ثبت درخواست آهنگ، دستور را داخل گروه ارسال کن.")
+    try:
+        track_id = await db.add_track(message.chat.id, message.from_user.id, title, settings.max_queue)
+    except ValueError:
+        await message.answer(f"ظرفیت صف این گروه ({settings.max_queue}) تکمیل است.")
         return
-    user_id = message.from_user.id if message.from_user else 0
-    request_id = await add_track(message.chat.id, user_id, title)
     await message.answer(
-        f"➕ درخواست شما به صف اضافه شد.\n"
-        f"شناسه: {request_id}\n"
-        f"عنوان: {title[:300]}\n\n"
-        "پخش ویس‌چت هنوز فعال نیست؛ این نسخه فعلاً صف درخواست‌ها را مدیریت می‌کند."
+        f"➕ درخواست ثبت شد\nشناسه: <code>{track_id}</code>\nعنوان: <b>{escape(title[:250])}</b>\n"
+        "برای مشاهده صف /queue را بزنید.\n"
+        "<i>این نسخه صف را مدیریت می‌کند؛ پخش زنده هنوز فعال نشده است.</i>"
     )
 
 
 @dp.message(Command("queue"))
-async def queue_command(message: Message):
-    if message.chat.type == "private":
-        await message.answer("این دستور را داخل گروه اجرا کن.")
+async def queue_cmd(message: Message):
+    if not group_only(message):
+        await message.answer("این دستور را داخل گروه اجرا کنید.")
         return
-    rows = await get_queue(message.chat.id)
+    rows = await db.queue(message.chat.id, 30)
     if not rows:
-        await message.answer("صف درخواست‌ها خالی است.")
+        await message.answer("🎶 صف این گروه خالی است.")
         return
-    lines = ["🎶 صف درخواست‌ها:"]
-    for index, row in enumerate(rows, start=1):
-        lines.append(f"{index}. {row[2]}  ·  درخواست #{row[0]}")
+    lines = ["<b>🎶 صف پخش / درخواست‌ها</b>"]
+    for i, row in enumerate(rows, 1):
+        lines.append(f"{i}. {escape(row[2])}  <code>#{row[0]}</code>")
+    if len(rows) == 30:
+        lines.append("… فقط ۳۰ درخواست نخست نمایش داده شد.")
     await message.answer("\n".join(lines))
 
 
+@dp.message(Command("remove"))
+async def remove_cmd(message: Message):
+    if not group_only(message):
+        return await message.answer("این دستور را داخل گروه اجرا کنید.")
+    if not await group_admin(message):
+        return await message.answer("⛔ فقط مدیر گروه می‌تواند درخواست حذف کند.")
+    raw = (message.text or "").partition(" ")[2].strip()
+    if not raw.isdigit():
+        return await message.answer("شناسه درخواست را وارد کنید. نمونه: /remove 12")
+    ok = await db.remove_track(message.chat.id, int(raw))
+    await message.answer("درخواست حذف شد." if ok else "درخواستی با این شناسه پیدا نشد.")
+
+
 @dp.message(Command("clearqueue"))
-async def clear_queue_command(message: Message):
-    user_id = message.from_user.id if message.from_user else 0
-    if not is_owner(user_id):
-        await message.answer("⛔ فقط مدیر تعیین‌شده ربات اجازه اجرای این دستور را دارد.")
-        return
-    if message.chat.type == "private":
-        await message.answer("این دستور را داخل گروه اجرا کن.")
-        return
-    count = await clear_queue(message.chat.id)
-    await message.answer(f"صف پاک شد. تعداد درخواست‌های حذف‌شده: {count}")
+async def clear_cmd(message: Message):
+    if not group_only(message):
+        return await message.answer("این دستور را داخل گروه اجرا کنید.")
+    if not await group_admin(message):
+        return await message.answer("⛔ فقط مدیر گروه می‌تواند صف را پاک کند.")
+    count = await db.clear_queue(message.chat.id)
+    await message.answer(f"صف پاک شد. {count} درخواست حذف شد.")
+
+
+@dp.message(Command("favorite"))
+async def favorite_cmd(message: Message):
+    title = (message.text or "").partition(" ")[2].strip()
+    if not title:
+        return await message.answer("نمونه: /favorite نام آهنگ")
+    await db.add_favorite(message.from_user.id, title)
+    await message.answer("⭐ به علاقه‌مندی‌های شخصی شما اضافه شد.")
+
+
+@dp.message(Command("favorites"))
+async def favorites_cmd(message: Message):
+    rows = await db.favorites(message.from_user.id)
+    if not rows:
+        return await message.answer("هنوز علاقه‌مندی‌ای ذخیره نکرده‌اید.")
+    await message.answer("<b>⭐ علاقه‌مندی‌های شما</b>\n" + "\n".join(f"{i}. {escape(x)}" for i, x in enumerate(rows, 1)))
 
 
 @dp.message(Command("status"))
-async def status_command(message: Message):
+async def status_cmd(message: Message):
     await message.answer(
-        "🟢 ربات آنلاین است.\n"
-        "مدیریت صف: فعال\n"
-        "ذخیره‌سازی SQLite: فعال\n"
-        "پخش زنده ویس‌چت: هنوز متصل نشده"
+        "🟢 <b>MATIN MUSIC PLAYER</b>\n"
+        "ربات: آنلاین و پاسخ‌گو\n"
+        "پایگاه داده: SQLite\n"
+        "صف درخواست‌ها: فعال\n"
+        "استریم ویس‌چت: هنوز متصل نشده"
     )
 
 
-@dp.message(F.new_chat_members)
-async def welcome_new_members(message: Message):
-    if bot is None:
+@dp.message(Command("owner"))
+async def owner_cmd(message: Message):
+    if not message.from_user or not owner(message.from_user.id):
+        return await message.answer("⛔ این بخش مخصوص مالک ربات است.")
+    await message.answer("<b>👑 پنل مالک MATIN</b>", reply_markup=owner_keyboard())
+
+
+@dp.callback_query(F.data == "help")
+async def cb_help(call: CallbackQuery):
+    await call.message.answer("برای راهنما /help را ارسال کنید.")
+    await call.answer()
+
+
+@dp.callback_query(F.data == "status")
+async def cb_status(call: CallbackQuery):
+    await call.message.answer("🟢 ربات آنلاین است؛ استریم ویس‌چت هنوز به موتور پخش متصل نشده.")
+    await call.answer()
+
+
+@dp.callback_query(F.data == "owner")
+async def cb_owner(call: CallbackQuery):
+    if not call.from_user or not owner(call.from_user.id):
+        await call.answer("دسترسی مالک لازم است.", show_alert=True)
         return
-    me = await bot.get_me()
-    if any(member.id == me.id for member in message.new_chat_members):
-        await message.answer("🎵 MATIN MUSIC PLAYER به گروه اضافه شد. برای راهنما /help را بفرستید.")
+    await call.message.answer("<b>👑 پنل مالک</b>", reply_markup=owner_keyboard())
+    await call.answer()
+
+
+@dp.callback_query(F.data == "owner_stats")
+async def cb_owner_stats(call: CallbackQuery):
+    if not call.from_user or not owner(call.from_user.id):
+        await call.answer("دسترسی غیرمجاز", show_alert=True)
+        return
+    stats = await db.stats()
+    await call.message.answer(
+        "<b>📊 آمار ذخیره‌شده</b>\n"
+        f"درخواست‌های در صف: {stats['queued_tracks']}\n"
+        f"گروه‌های دارای صف: {stats['active_groups']}\n"
+        f"علاقه‌مندی‌ها: {stats['favorites']}"
+    )
+    await call.answer()
 
 
 async def main():
-    if not BOT_TOKEN:
-        raise RuntimeError("BOT_TOKEN is missing. Set it in the hosting provider's environment variables.")
-    await init_database()
-    log.info("Starting MATIN MUSIC PLAYER bot")
-    await dp.start_polling(bot)
+    await db.init()
+    me = await bot.get_me()
+    log.info("Started as @%s", me.username)
+    await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
 
 
 if __name__ == "__main__":
     try:
         asyncio.run(main())
     except (KeyboardInterrupt, SystemExit):
-        log.info("Bot stopped")
+        log.info("Stopped")
