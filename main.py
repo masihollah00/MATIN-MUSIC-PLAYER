@@ -12,6 +12,7 @@ from config import settings
 from database import Database
 from keyboards import home_keyboard, owner_keyboard, pricing_keyboard, selected_plan_keyboard
 from security import RateLimiter
+from music_provider import JamendoProvider
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
 log = logging.getLogger("matin")
@@ -22,6 +23,8 @@ bot = Bot(settings.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.
 dp = Dispatcher()
 db = Database(settings.database_path)
 limiter = RateLimiter(limit=7, window=10, burst=2)
+music_provider = JamendoProvider(settings.jamendo_client_id) if settings.jamendo_client_id else None
+pending_music: dict[tuple[int, int], dict] = {}
 
 
 def is_owner(user_id: int) -> bool:
@@ -112,7 +115,8 @@ async def help_cmd(message: Message):
     await message.answer(
         "╭━━ 🎼 <b>راهنمای MATIN</b> ━━╮\n\n"
         "🎵 <b>دستورات موسیقی</b>\n"
-        "▫️ /play نام آهنگ — ثبت درخواست\n"
+        "▫️ /play نام آهنگ یا «پخش نام آهنگ» — جست‌وجوی موسیقی\n"
+        "▫️ ریپلای به نتایج با «پخش» یا «پخش ۲» — ارسال فایل صوتی\n"
         "▫️ /queue — مشاهده صف گروه\n"
         "▫️ /remove شناسه — حذف درخواست\n"
         "▫️ /favorite نام آهنگ — ذخیره علاقه‌مندی\n"
@@ -128,30 +132,97 @@ async def help_cmd(message: Message):
     )
 
 
-@dp.message(Command("play"))
-async def play_cmd(message: Message):
+async def search_and_present(message: Message, raw_query: str):
     if not await allowed(message):
         return
-    if not is_group(message):
-        return await message.answer("🎧 این دستور را داخل گروه تلگرام اجرا کنید.")
-    if not await db.is_enabled(message.chat.id):
+    query = safe_title(raw_query)
+    if not query:
+        return await message.answer("⚠️ نام آهنگ را کامل بنویسید. نمونه: <code>پخش نام آهنگ</code>")
+    if not music_provider:
+        return await message.answer(
+            "🔌 جست‌وجوی موسیقی هنوز فعال نشده است.\n"
+            "مالک باید مقدار <code>JAMENDO_CLIENT_ID</code> را در Environment هاست تنظیم کند."
+        )
+    if is_group(message) and not await db.is_enabled(message.chat.id):
         return await message.answer("⏸ درخواست موسیقی در این گروه موقتاً غیرفعال است.")
-    title = safe_title((message.text or "").partition(" ")[2])
-    if not title:
-        return await message.answer("⚠️ نام آهنگ معتبر نیست یا بیش از حد طولانی است.\nنمونه: <code>/play نام آهنگ</code>")
     try:
-        track_id = await db.add_track(message.chat.id, message.from_user.id, title, settings.max_queue)
-    except ValueError:
-        return await message.answer(f"🚦 ظرفیت صف ({settings.max_queue}) تکمیل شده است.")
-    await message.answer(
-        "╭━━ <b>درخواست ثبت شد</b> ━━╮\n"
-        f"🎵 عنوان: <b>{escape(title)}</b>\n"
-        f"🆔 شناسه: <code>#{track_id}</code>\n"
-        "📌 وضعیت: <i>در صف درخواست‌ها</i>\n"
-        "╰━━━━━━━━━━━━━━━━━━━━╯\n"
-        "برای دیدن فهرست، /queue را بزنید.\n"
-        "ℹ️ <i>ثبت صف فعال است؛ پخش زنده هنوز راه‌اندازی نشده است.</i>"
+        tracks = await music_provider.search(query, limit=5)
+    except Exception:
+        log.exception("Music search failed")
+        return await message.answer("⚠️ سرویس جست‌وجوی موسیقی فعلاً پاسخ نداد؛ کمی بعد دوباره امتحان کنید.")
+    if not tracks:
+        return await message.answer(
+            "🔎 نتیجه مجاز و قابل ارسال پیدا نشد.\n"
+            "کاتالوگ متصل‌شده همه آثار تجاری جهان را پوشش نمی‌دهد."
+        )
+
+    lines = ["╭━━ 🎧 <b>نتایج جست‌وجوی MATIN</b> ━━╮"]
+    for index, track in enumerate(tracks, 1):
+        mins, secs = divmod(track["duration"], 60)
+        lines.append(
+            f"\n<b>{index}.</b> {escape(track['title'])}"
+            f"\n🎤 {escape(track['artist'])}  ·  ⏱ {mins:02d}:{secs:02d}"
+        )
+    lines.append(
+        "\n╰━━━━━━━━━━━━━━━━━━━━╯\n"
+        "برای ارسال آهنگ، به همین پیام ربات ریپلای کنید و بنویسید <code>پخش</code> "
+        "یا مثلاً <code>پخش ۲</code>.\n"
+        "🎼 منبع: Jamendo · آثار با مجوز قابل بازنشر"
     )
+    result_message = await message.answer("\n".join(lines))
+    pending_music[(message.chat.id, result_message.message_id)] = {
+        "user_id": message.from_user.id if message.from_user else 0,
+        "tracks": tracks,
+    }
+    while len(pending_music) > 500:
+        pending_music.pop(next(iter(pending_music)))
+
+
+@dp.message(Command("play"))
+async def play_cmd(message: Message):
+    await search_and_present(message, (message.text or "").partition(" ")[2])
+
+
+@dp.message(F.text.regexp(r"^پخش\s+.+"))
+async def natural_play_cmd(message: Message):
+    await search_and_present(message, (message.text or "").strip()[4:])
+
+
+@dp.message(F.reply_to_message, F.text.regexp(r"^(پخش|بعدی)(\s+\d+)?$"))
+async def reply_play_cmd(message: Message):
+    key = (message.chat.id, message.reply_to_message.message_id)
+    pending = pending_music.get(key)
+    if not pending:
+        return
+    if pending["user_id"] and message.from_user and pending["user_id"] != message.from_user.id:
+        return await message.reply("🔒 این نتایج برای درخواست‌دهنده اصلی است.")
+    parts = (message.text or "").strip().split()
+    if parts[0] == "بعدی":
+        index = 1
+    elif len(parts) > 1 and parts[1].isdigit():
+        index = int(parts[1]) - 1
+    else:
+        index = 0
+    tracks = pending["tracks"]
+    if index < 0 or index >= len(tracks):
+        return await message.reply("⚠️ شماره نتیجه معتبر نیست.")
+    track = tracks[index]
+    try:
+        await bot.send_audio(
+            chat_id=message.chat.id,
+            audio=track["audio"],
+            title=track["title"],
+            performer=track["artist"],
+            caption=(
+                f"🎧 <b>{escape(track['title'])}</b> — {escape(track['artist'])}\n"
+                f"📜 مجوز: {escape(track['license'])}\n"
+                f"🔗 <a href=\"{escape(track['url'])}\">صفحه اثر در Jamendo</a>"
+            ),
+            reply_to_message_id=message.message_id,
+        )
+    except Exception:
+        log.exception("Could not send audio track %s", track.get("id"))
+        await message.reply("⚠️ تلگرام نتوانست فایل صوتی را دریافت کند؛ نتیجه دیگری را امتحان کنید.")
 
 
 @dp.message(Command("queue"))
