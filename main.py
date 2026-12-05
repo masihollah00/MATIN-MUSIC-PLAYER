@@ -375,7 +375,7 @@ async def status_cmd(message: Message):
         "🟢 صف گروهی: فعال\n"
         f"{'🟢' if music_provider else '🟠'} جست‌وجوی Jamendo: {'متصل' if music_provider else 'نیازمند Client ID'}\n"
         "🟢 ارسال فایل صوتی در همان چت: پس از اتصال کاتالوگ\n"
-        "🟠 پخش زنده داخل Voice Chat: هنوز متصل نشده\n"
+        f"موتور ویس‌چت: {'تنظیم شده' if voice_player.enabled else 'نیازمند تنظیمات MTProto'}\n"
         "╰━━━━━━━━━━━━━━━━━━━━╯"
     )
 
