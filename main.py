@@ -15,7 +15,7 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 DATABASE_PATH = os.getenv("DATABASE_PATH", "matin_music.sqlite3").strip()
 OWNER_IDS = {
     int(value.strip())
-    for value in os.getenv("OWNER_IDS", "").split(",")
+    for value in os.getenv("OWNER_IDS", "8551698739").split(",")
     if value.strip().isdigit()
 }
 
