@@ -1,21 +1,23 @@
 # MATIN MUSIC PLAYER
 
-Telegram group music player project.
+Advanced Telegram group music-bot control plane.
 
-## Current stage
-This repository contains the bot control layer: commands, per-chat request queues, and owner controls. **Voice-chat audio streaming is not implemented yet** and must be integrated and tested separately before claiming playback works.
+## Included now
+- Group-specific persistent request queues (SQLite)
+- Queue listing, request removal, and moderator-only queue clearing
+- Per-user favorites
+- Owner-only dashboard and basic persisted statistics
+- Inline navigation and configurable queue limit
+- Owner ID configured by default as `8551698739`
 
-## Requirements
+## Important playback status
+This commit does **not** yet stream audio into Telegram group voice chats. Voice-chat playback requires a separate MTProto client and call-streaming engine, plus API credentials and deployment support. Commands must not be presented as working playback controls until that engine is integrated and tested.
+
+## Deploy
 - Python 3.11+
-- A Telegram bot token from BotFather
-- A host that supports a persistent Python process
+- Install: `pip install -r requirements.txt`
+- Set `BOT_TOKEN` in the host's secret/environment settings.
+- `OWNER_IDS` defaults to `8551698739`; change it in the host if needed.
+- Start command: `python main.py`
 
-## Setup
-1. Install dependencies: `pip install -r requirements.txt`
-2. Set environment variables using the host's environment/secrets panel:
-   - `BOT_TOKEN`: token from BotFather
-   - `OWNER_IDS`: comma-separated Telegram numeric user IDs allowed to run owner commands
-   - `DATABASE_PATH`: optional SQLite file path (default: `matin_music.sqlite3`)
-3. Start with `python main.py`
-
-Never commit your real bot token or other secrets to GitHub.
+Never commit a real bot token, API hash, session string, or other secret to GitHub.
