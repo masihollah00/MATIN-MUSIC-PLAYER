@@ -309,8 +309,9 @@ async def status_cmd(message: Message):
         "🟢 ربات: فعال و پاسخ‌گو\n"
         "🟢 پایگاه داده: SQLite\n"
         "🟢 صف گروهی: فعال\n"
-        "🟢 ضداسپم پایه: فعال\n"
-        "🟠 استریم ویس‌چت: متصل نشده\n"
+        f"{'🟢' if music_provider else '🟠'} جست‌وجوی Jamendo: {'متصل' if music_provider else 'نیازمند Client ID'}\n"
+        "🟢 ارسال فایل صوتی در همان چت: پس از اتصال کاتالوگ\n"
+        "🟠 پخش زنده داخل Voice Chat: هنوز متصل نشده\n"
         "╰━━━━━━━━━━━━━━━━━━━━╯"
     )
 
@@ -349,6 +350,7 @@ async def cb_select_plan(call: CallbackQuery):
         call.from_user.id, username, plan_key, name, duration_days, amount_toman
     )
     buyer_tag = f"@{escape(username)}" if username else "بدون نام کاربری"
+    support_notified = False
     try:
         await bot.send_message(
             settings.support_chat_id,
@@ -363,6 +365,7 @@ async def cb_select_plan(call: CallbackQuery):
             f"برای تأیید پس از بررسی پرداخت: <code>/approve_order {order_id}</code>\n"
             f"برای رد سفارش: <code>/reject_order {order_id}</code>"
         )
+        support_notified = True
     except Exception:
         log.exception("Could not notify support about order %s", order_id)
     await call.message.answer(
@@ -373,6 +376,7 @@ async def cb_select_plan(call: CallbackQuery):
         f"💰 مبلغ: <b>{price}</b>\n"
         "🟠 وضعیت: در انتظار تأیید پشتیبانی\n"
         "╰━━━━━━━━━━━━━━━━━━━━╯\n"
+        f"{'✅ اعلان سفارش برای پشتیبانی ارسال شد.' if support_notified else '⚠️ سفارش ذخیره شد اما اعلان خودکار به پشتیبانی نرسید.'}\n"
         f"💬 برای هماهنگی پرداخت با @{escape(settings.support_username)} گفتگو کنید.\n"
         "⚠️ اشتراک فقط پس از بررسی پرداخت و تأیید مالک فعال می‌شود.",
         reply_markup=selected_plan_keyboard(),
