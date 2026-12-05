@@ -71,7 +71,8 @@ async def start(message: Message):
         "🎵 مدیریت درخواست‌های موسیقی گروه\n"
         "📚 صف اختصاصی و ذخیره‌سازی پایدار\n"
         "🛡 کنترل دسترسی و محافظت ضداسپم\n\n"
-        "💎 برای مشاهده تعرفه‌ها، بخش خرید اشتراک را باز کنید.\n"\n        "برای شروع، یکی از دکمه‌های زیر را انتخاب کنید.\n\n"
+        "💎 برای مشاهده تعرفه‌ها، بخش خرید اشتراک را باز کنید.\n"
+        "برای شروع، یکی از دکمه‌های زیر را انتخاب کنید.\n\n"
         "⚠️ <i>استریم زنده ویس‌چت هنوز به موتور پخش متصل نشده است.</i>",
         reply_markup=home_keyboard(),
     )
@@ -88,14 +89,14 @@ SUBSCRIPTION_PLANS = {
 
 async def show_pricing(message: Message):
     await message.answer(
-        "╭━━ 💎 <b>پلن‌های اشتراک MATIN</b> ━━╮\\n"
-        "🏆 یک‌ساله: <b>۸۴۰٬۰۰۰ تومان</b>\\n"
-        "💠 شش‌ماهه: <b>۴۲۰٬۰۰۰ تومان</b>\\n"
-        "🥇 سه‌ماهه: <b>۲۱۰٬۰۰۰ تومان</b>\\n"
-        "🎵 دوماهه: <b>۱۴۰٬۰۰۰ تومان</b>\\n"
-        "✨ یک‌ماهه: <b>۷۰٬۰۰۰ تومان</b>\\n"
-        "╰━━━━━━━━━━━━━━━━━━━━╯\\n"
-        f"💬 پشتیبانی خرید: @{escape(settings.support_username)}\\n"
+        "╭━━ 💎 <b>پلن‌های اشتراک MATIN</b> ━━╮\n"
+        "🏆 یک‌ساله: <b>۸۴۰٬۰۰۰ تومان</b>\n"
+        "💠 شش‌ماهه: <b>۴۲۰٬۰۰۰ تومان</b>\n"
+        "🥇 سه‌ماهه: <b>۲۱۰٬۰۰۰ تومان</b>\n"
+        "🎵 دوماهه: <b>۱۴۰٬۰۰۰ تومان</b>\n"
+        "✨ یک‌ماهه: <b>۷۰٬۰۰۰ تومان</b>\n"
+        "╰━━━━━━━━━━━━━━━━━━━━╯\n"
+        f"💬 پشتیبانی خرید: @{escape(settings.support_username)}\n"
         "پلن را انتخاب کنید؛ ثبت و تأیید سفارش توسط پشتیبانی انجام می‌شود.",
         reply_markup=pricing_keyboard(),
     )
@@ -259,7 +260,7 @@ async def owner_cmd(message: Message):
 @dp.callback_query(F.data == "buy_menu")
 async def cb_buy_menu(call: CallbackQuery):
     await call.message.answer(
-        "💎 <b>مرکز خرید اشتراک MATIN</b>\\nیکی از پلن‌ها را انتخاب کنید:",
+        "💎 <b>مرکز خرید اشتراک MATIN</b>\nیکی از پلن‌ها را انتخاب کنید:",
         reply_markup=pricing_keyboard(),
     )
     await call.answer()
@@ -273,12 +274,12 @@ async def cb_select_plan(call: CallbackQuery):
         return await call.answer("پلن نامعتبر است.", show_alert=True)
     name, duration, price = plan
     await call.message.answer(
-        "╭━━ 💎 <b>درخواست خرید اشتراک</b> ━━╮\\n"
-        f"🎫 پلن: <b>{name}</b>\\n"
-        f"⏳ مدت: <b>{duration}</b>\\n"
-        f"💰 مبلغ: <b>{price}</b>\\n"
-        "╰━━━━━━━━━━━━━━━━━━━━╯\\n"
-        f"💬 برای هماهنگی پرداخت و فعال‌سازی با @{escape(settings.support_username)} پیام بدهید.\\n"
+        "╭━━ 💎 <b>درخواست خرید اشتراک</b> ━━╮\n"
+        f"🎫 پلن: <b>{name}</b>\n"
+        f"⏳ مدت: <b>{duration}</b>\n"
+        f"💰 مبلغ: <b>{price}</b>\n"
+        "╰━━━━━━━━━━━━━━━━━━━━╯\n"
+        f"💬 برای هماهنگی پرداخت و فعال‌سازی با @{escape(settings.support_username)} پیام بدهید.\n"
         "⚠️ پرداخت و فعال‌سازی فعلاً دستی است؛ این پیام به‌معنی ثبت پرداخت نیست.",
         reply_markup=selected_plan_keyboard(),
     )
