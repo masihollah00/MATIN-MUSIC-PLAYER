@@ -79,11 +79,11 @@ async def start(message: Message):
 
 
 SUBSCRIPTION_PLANS = {
-    "year": ("یک‌ساله", "۱۲ ماه", "۸۴۰٬۰۰۰ تومان"),
-    "six": ("شش‌ماهه", "۶ ماه", "۴۲۰٬۰۰۰ تومان"),
-    "three": ("سه‌ماهه", "۳ ماه", "۲۱۰٬۰۰۰ تومان"),
-    "two": ("دوماهه", "۲ ماه", "۱۴۰٬۰۰۰ تومان"),
-    "one": ("یک‌ماهه", "۱ ماه", "۷۰٬۰۰۰ تومان"),
+    "year": ("یک‌ساله", "۱۲ ماه", "۸۴۰٬۰۰۰ تومان", 365, 840000),
+    "six": ("شش‌ماهه", "۶ ماه", "۴۲۰٬۰۰۰ تومان", 180, 420000),
+    "three": ("سه‌ماهه", "۳ ماه", "۲۱۰٬۰۰۰ تومان", 90, 210000),
+    "two": ("دوماهه", "۲ ماه", "۱۴۰٬۰۰۰ تومان", 60, 140000),
+    "one": ("یک‌ماهه", "۱ ماه", "۷۰٬۰۰۰ تومان", 30, 70000),
 }
 
 
@@ -272,18 +272,129 @@ async def cb_select_plan(call: CallbackQuery):
     plan = SUBSCRIPTION_PLANS.get(plan_key)
     if not plan:
         return await call.answer("پلن نامعتبر است.", show_alert=True)
-    name, duration, price = plan
+    name, duration, price, duration_days, amount_toman = plan
+    username = call.from_user.username
+    order_id = await db.create_order(
+        call.from_user.id, username, plan_key, name, duration_days, amount_toman
+    )
+    buyer_tag = f"@{escape(username)}" if username else "بدون نام کاربری"
+    try:
+        await bot.send_message(
+            settings.support_chat_id,
+            "╭━━ 🛎 <b>سفارش اشتراک جدید</b> ━━╮\\n"
+            f"🆔 سفارش: <code>#{order_id}</code>\\n"
+            f"👤 کاربر: {buyer_tag}\\n"
+            f"🔢 شناسه کاربر: <code>{call.from_user.id}</code>\\n"
+            f"💎 پلن: <b>{name}</b> ({duration})\\n"
+            f"💰 مبلغ: <b>{price}</b>\\n"
+            "🟠 وضعیت: در انتظار بررسی پرداخت\\n"
+            "╰━━━━━━━━━━━━━━━━━━━━╯\\n"
+            f"برای تأیید پس از بررسی پرداخت: <code>/approve_order {order_id}</code>\\n"
+            f"برای رد سفارش: <code>/reject_order {order_id}</code>"
+        )
+    except Exception:
+        log.exception("Could not notify support about order %s", order_id)
     await call.message.answer(
-        "╭━━ 💎 <b>درخواست خرید اشتراک</b> ━━╮\n"
-        f"🎫 پلن: <b>{name}</b>\n"
-        f"⏳ مدت: <b>{duration}</b>\n"
-        f"💰 مبلغ: <b>{price}</b>\n"
-        "╰━━━━━━━━━━━━━━━━━━━━╯\n"
-        f"💬 برای هماهنگی پرداخت و فعال‌سازی با @{escape(settings.support_username)} پیام بدهید.\n"
-        "⚠️ پرداخت و فعال‌سازی فعلاً دستی است؛ این پیام به‌معنی ثبت پرداخت نیست.",
+        "╭━━ 💎 <b>سفارش شما ثبت شد</b> ━━╮\\n"
+        f"🆔 شماره سفارش: <code>#{order_id}</code>\\n"
+        f"🎫 پلن: <b>{name}</b>\\n"
+        f"⏳ مدت: <b>{duration}</b>\\n"
+        f"💰 مبلغ: <b>{price}</b>\\n"
+        "🟠 وضعیت: در انتظار تأیید پشتیبانی\\n"
+        "╰━━━━━━━━━━━━━━━━━━━━╯\\n"
+        f"💬 برای هماهنگی پرداخت با @{escape(settings.support_username)} گفتگو کنید.\\n"
+        "⚠️ اشتراک فقط پس از بررسی پرداخت و تأیید مالک فعال می‌شود.",
         reply_markup=selected_plan_keyboard(),
     )
-    await call.answer("پلن انتخاب شد.")
+    await call.answer("سفارش ثبت شد.")
+
+
+@dp.message(Command("my_subscription"))
+async def my_subscription(message: Message):
+    row = await db.get_subscription(message.from_user.id)
+    if not row:
+        return await message.answer("💎 هنوز اشتراک فعالی برای حساب شما ثبت نشده است.")
+    from datetime import datetime, timezone
+    plan_name, expires_at = row
+    try:
+        expiry = datetime.fromisoformat(expires_at)
+        active = expiry > datetime.now(timezone.utc)
+        status = "🟢 فعال" if active else "🔴 منقضی‌شده"
+        expiry_text = expiry.strftime("%Y-%m-%d %H:%M UTC")
+    except ValueError:
+        status, expiry_text = "🟠 نیازمند بررسی", expires_at
+    await message.answer(
+        "╭━━ 💎 <b>اشتراک من</b> ━━╮\\n"
+        f"🎫 پلن: <b>{escape(plan_name)}</b>\\n"
+        f"📡 وضعیت: {status}\\n"
+        f"📅 پایان اعتبار: <code>{escape(expiry_text)}</code>\\n"
+        "╰━━━━━━━━━━━━━━━━━━━━╯"
+    )
+
+
+@dp.message(Command("orders"))
+async def orders_cmd(message: Message):
+    if not message.from_user or not is_owner(message.from_user.id):
+        return await message.answer("⛔ فقط مالک به سفارش‌ها دسترسی دارد.")
+    rows = await db.pending_orders()
+    if not rows:
+        return await message.answer("📭 سفارش در انتظار بررسی وجود ندارد.")
+    lines = ["╭━━ 🛎 <b>سفارش‌های در انتظار</b> ━━╮"]
+    for row in rows:
+        oid, uid, username, plan_name, days, amount, created = row
+        tag = f"@{escape(username)}" if username else "بدون یوزرنیم"
+        lines.append(
+            f"\\n🆔 <code>#{oid}</code> | {escape(plan_name)} | {amount:,} تومان"
+            f"\\n👤 {tag} | <code>{uid}</code> | {days} روز"
+            f"\\n✅ <code>/approve_order {oid}</code>  ❌ <code>/reject_order {oid}</code>"
+        )
+    lines.append("\\n╰━━━━━━━━━━━━━━━━━━━━╯")
+    await message.answer("".join(lines))
+
+
+@dp.message(Command("approve_order"))
+async def approve_order_cmd(message: Message):
+    if not message.from_user or not is_owner(message.from_user.id):
+        return await message.answer("⛔ فقط مالک می‌تواند سفارش را تأیید کند.")
+    raw = (message.text or "").partition(" ")[2].strip()
+    if not raw.isdigit():
+        return await message.answer("نمونه: <code>/approve_order 15</code>")
+    result = await db.approve_order(int(raw))
+    if not result:
+        return await message.answer("🔎 سفارش پیدا نشد یا قبلاً تعیین‌تکلیف شده است.")
+    try:
+        await bot.send_message(
+            result["user_id"],
+            "🎉 <b>اشتراک شما فعال شد!</b>\\n"
+            f"💎 پلن: <b>{escape(result['plan_name'])}</b>\\n"
+            f"📅 اعتبار تا: <code>{escape(result['expires_at'])}</code>\\n"
+            "برای بررسی وضعیت از /my_subscription استفاده کنید."
+        )
+    except Exception:
+        log.warning("Could not notify buyer %s", result["user_id"])
+    await message.answer(f"✅ سفارش <code>#{raw}</code> تأیید و اشتراک فعال شد.")
+
+
+@dp.message(Command("reject_order"))
+async def reject_order_cmd(message: Message):
+    if not message.from_user or not is_owner(message.from_user.id):
+        return await message.answer("⛔ فقط مالک می‌تواند سفارش را رد کند.")
+    raw = (message.text or "").partition(" ")[2].strip()
+    if not raw.isdigit():
+        return await message.answer("نمونه: <code>/reject_order 15</code>")
+    order = await db.order_by_id(int(raw))
+    ok = await db.reject_order(int(raw))
+    if not ok:
+        return await message.answer("🔎 سفارش پیدا نشد یا قبلاً تعیین‌تکلیف شده است.")
+    if order:
+        try:
+            await bot.send_message(
+                order[1],
+                f"ℹ️ سفارش <code>#{raw}</code> تأیید نشد. برای پیگیری با @{escape(settings.support_username)} تماس بگیرید."
+            )
+        except Exception:
+            pass
+    await message.answer(f"❌ سفارش <code>#{raw}</code> رد شد.")
 
 
 @dp.callback_query(F.data == "home")
