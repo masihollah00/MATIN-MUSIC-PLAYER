@@ -1,23 +1,30 @@
-# MATIN MUSIC PLAYER
+# 🎧 MATIN MUSIC PLAYER
 
-Advanced Telegram group music-bot control plane.
+**PREMIUM TELEGRAM GROUP MUSIC CONTROL**
 
-## Included now
-- Group-specific persistent request queues (SQLite)
-- Queue listing, request removal, and moderator-only queue clearing
-- Per-user favorites
-- Owner-only dashboard and basic persisted statistics
-- Inline navigation and configurable queue limit
-- Owner ID configured by default as `8551698739`
+A Persian-first Telegram music-bot control panel with group queues, favorites, moderation controls, owner tools, and basic anti-flood protection.
 
-## Important playback status
-This commit does **not** yet stream audio into Telegram group voice chats. Voice-chat playback requires a separate MTProto client and call-streaming engine, plus API credentials and deployment support. Commands must not be presented as working playback controls until that engine is integrated and tested.
+## ✨ Features currently implemented
+- 🎵 Persistent per-group request queues (SQLite)
+- 📚 Queue display and request removal
+- ⭐ Per-user favorites
+- 👮 Group-admin controls to clear queues and enable/disable requests
+- 👑 Owner-only dashboard and usage statistics
+- 🛡 Basic per-user/per-chat anti-flood limiter
+- 🧹 Input validation and HTML escaping for user-supplied titles
+- 📱 Persian messages with rich Telegram HTML formatting and colorful emoji layouts
 
-## Deploy
+## ⚠️ Honest playback status
+This repository currently implements the **music request and moderation control plane**. It does **not** yet stream audio into Telegram group voice chats. A real voice-chat player requires a compatible MTProto/call-streaming engine, Telegram API ID and API hash, a properly secured client session, and host support for the required media stack. Do not treat queue registration as audio playback.
+
+Telegram Bot API messages do not support arbitrary font colors; the interface uses bold/italic/code formatting, structured layouts, and colorful emoji instead.
+
+## 🚀 Deploy
 - Python 3.11+
-- Install: `pip install -r requirements.txt`
-- Set `BOT_TOKEN` in the host's secret/environment settings.
-- `OWNER_IDS` defaults to `8551698739`; change it in the host if needed.
-- Start command: `python main.py`
+- Install dependencies: `pip install -r requirements.txt`
+- Configure `BOT_TOKEN` in the host's secret/environment panel.
+- `OWNER_IDS` defaults to `8551698739`.
+- Optional: `DATABASE_PATH=data/matin_music.sqlite3`, `MAX_QUEUE=100`.
+- Startup command: `python main.py`
 
-Never commit a real bot token, API hash, session string, or other secret to GitHub.
+Never commit bot tokens, Telegram API hashes, or user session strings.
