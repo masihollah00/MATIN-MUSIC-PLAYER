@@ -281,28 +281,28 @@ async def cb_select_plan(call: CallbackQuery):
     try:
         await bot.send_message(
             settings.support_chat_id,
-            "╭━━ 🛎 <b>سفارش اشتراک جدید</b> ━━╮\\n"
-            f"🆔 سفارش: <code>#{order_id}</code>\\n"
-            f"👤 کاربر: {buyer_tag}\\n"
-            f"🔢 شناسه کاربر: <code>{call.from_user.id}</code>\\n"
-            f"💎 پلن: <b>{name}</b> ({duration})\\n"
-            f"💰 مبلغ: <b>{price}</b>\\n"
-            "🟠 وضعیت: در انتظار بررسی پرداخت\\n"
-            "╰━━━━━━━━━━━━━━━━━━━━╯\\n"
-            f"برای تأیید پس از بررسی پرداخت: <code>/approve_order {order_id}</code>\\n"
+            "╭━━ 🛎 <b>سفارش اشتراک جدید</b> ━━╮\n"
+            f"🆔 سفارش: <code>#{order_id}</code>\n"
+            f"👤 کاربر: {buyer_tag}\n"
+            f"🔢 شناسه کاربر: <code>{call.from_user.id}</code>\n"
+            f"💎 پلن: <b>{name}</b> ({duration})\n"
+            f"💰 مبلغ: <b>{price}</b>\n"
+            "🟠 وضعیت: در انتظار بررسی پرداخت\n"
+            "╰━━━━━━━━━━━━━━━━━━━━╯\n"
+            f"برای تأیید پس از بررسی پرداخت: <code>/approve_order {order_id}</code>\n"
             f"برای رد سفارش: <code>/reject_order {order_id}</code>"
         )
     except Exception:
         log.exception("Could not notify support about order %s", order_id)
     await call.message.answer(
-        "╭━━ 💎 <b>سفارش شما ثبت شد</b> ━━╮\\n"
-        f"🆔 شماره سفارش: <code>#{order_id}</code>\\n"
-        f"🎫 پلن: <b>{name}</b>\\n"
-        f"⏳ مدت: <b>{duration}</b>\\n"
-        f"💰 مبلغ: <b>{price}</b>\\n"
-        "🟠 وضعیت: در انتظار تأیید پشتیبانی\\n"
-        "╰━━━━━━━━━━━━━━━━━━━━╯\\n"
-        f"💬 برای هماهنگی پرداخت با @{escape(settings.support_username)} گفتگو کنید.\\n"
+        "╭━━ 💎 <b>سفارش شما ثبت شد</b> ━━╮\n"
+        f"🆔 شماره سفارش: <code>#{order_id}</code>\n"
+        f"🎫 پلن: <b>{name}</b>\n"
+        f"⏳ مدت: <b>{duration}</b>\n"
+        f"💰 مبلغ: <b>{price}</b>\n"
+        "🟠 وضعیت: در انتظار تأیید پشتیبانی\n"
+        "╰━━━━━━━━━━━━━━━━━━━━╯\n"
+        f"💬 برای هماهنگی پرداخت با @{escape(settings.support_username)} گفتگو کنید.\n"
         "⚠️ اشتراک فقط پس از بررسی پرداخت و تأیید مالک فعال می‌شود.",
         reply_markup=selected_plan_keyboard(),
     )
@@ -324,10 +324,10 @@ async def my_subscription(message: Message):
     except ValueError:
         status, expiry_text = "🟠 نیازمند بررسی", expires_at
     await message.answer(
-        "╭━━ 💎 <b>اشتراک من</b> ━━╮\\n"
-        f"🎫 پلن: <b>{escape(plan_name)}</b>\\n"
-        f"📡 وضعیت: {status}\\n"
-        f"📅 پایان اعتبار: <code>{escape(expiry_text)}</code>\\n"
+        "╭━━ 💎 <b>اشتراک من</b> ━━╮\n"
+        f"🎫 پلن: <b>{escape(plan_name)}</b>\n"
+        f"📡 وضعیت: {status}\n"
+        f"📅 پایان اعتبار: <code>{escape(expiry_text)}</code>\n"
         "╰━━━━━━━━━━━━━━━━━━━━╯"
     )
 
@@ -344,11 +344,11 @@ async def orders_cmd(message: Message):
         oid, uid, username, plan_name, days, amount, created = row
         tag = f"@{escape(username)}" if username else "بدون یوزرنیم"
         lines.append(
-            f"\\n🆔 <code>#{oid}</code> | {escape(plan_name)} | {amount:,} تومان"
-            f"\\n👤 {tag} | <code>{uid}</code> | {days} روز"
-            f"\\n✅ <code>/approve_order {oid}</code>  ❌ <code>/reject_order {oid}</code>"
+            f"\n🆔 <code>#{oid}</code> | {escape(plan_name)} | {amount:,} تومان"
+            f"\n👤 {tag} | <code>{uid}</code> | {days} روز"
+            f"\n✅ <code>/approve_order {oid}</code>  ❌ <code>/reject_order {oid}</code>"
         )
-    lines.append("\\n╰━━━━━━━━━━━━━━━━━━━━╯")
+    lines.append("\n╰━━━━━━━━━━━━━━━━━━━━╯")
     await message.answer("".join(lines))
 
 
@@ -365,9 +365,9 @@ async def approve_order_cmd(message: Message):
     try:
         await bot.send_message(
             result["user_id"],
-            "🎉 <b>اشتراک شما فعال شد!</b>\\n"
-            f"💎 پلن: <b>{escape(result['plan_name'])}</b>\\n"
-            f"📅 اعتبار تا: <code>{escape(result['expires_at'])}</code>\\n"
+            "🎉 <b>اشتراک شما فعال شد!</b>\n"
+            f"💎 پلن: <b>{escape(result['plan_name'])}</b>\n"
+            f"📅 اعتبار تا: <code>{escape(result['expires_at'])}</code>\n"
             "برای بررسی وضعیت از /my_subscription استفاده کنید."
         )
     except Exception:
