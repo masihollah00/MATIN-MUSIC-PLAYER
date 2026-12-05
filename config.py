@@ -16,6 +16,7 @@ class Settings:
     database_path: str = os.getenv("DATABASE_PATH", "data/matin_music.sqlite3").strip()
     max_queue: int = int(os.getenv("MAX_QUEUE", "100"))
     max_track_title: int = 250
+    support_username: str = os.getenv("SUPPORT_USERNAME", "fyckiyr").strip().lstrip("@")
 
     def __post_init__(self):
         if self.owner_ids is None:
